@@ -205,3 +205,23 @@ cython_debug/
 marimo/_static/
 marimo/_lsp/
 __marimo__/
+
+# ---- FinAlly ----
+# Runtime SQLite database (the db/ directory itself is kept via db/.gitkeep)
+db/*.db*
+!db/.gitkeep
+
+# Frontend build output
+backend/static/
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+
+# Playwright E2E artifacts
+test/node_modules/
+test/test-results/
+test/playwright-report/
+
+# The stock Python rule `lib/` above would hide frontend source directories
+!frontend/**/lib/
+!test/**/lib/

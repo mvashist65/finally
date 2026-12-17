@@ -25,17 +25,30 @@ Single Docker container serving everything on port 8000:
 
 ## Quick Start
 
+Requires Docker.
+
 ```bash
-# Clone and configure
-cp .env.example .env
-# Add your OPENROUTER_API_KEY to .env
+cp .env.example .env          # then add your OPENROUTER_API_KEY
 
-# Run with Docker
-docker build -t finally .
-docker run -v finally-data:/app/db -p 8000:8000 --env-file .env finally
-
-# Open http://localhost:8000
+./scripts/start_mac.sh        # macOS / Linux — builds on first run, opens http://localhost:8000
+./scripts/stop_mac.sh         # stop (your data is kept)
 ```
+
+Windows (PowerShell): `.\scripts\start_windows.ps1` and `.\scripts\stop_windows.ps1`.
+
+Options: `--build` forces an image rebuild, `--no-open` skips opening the browser. The scripts are
+safe to re-run. The portfolio lives in the `finally-data` Docker volume; `docker volume rm finally-data`
+resets it.
+
+Without the scripts:
+
+```bash
+docker build -t finally .
+docker run -d --name finally -v finally-data:/app/db -p 8000:8000 --env-file .env finally
+# or: docker compose up --build -d
+```
+
+No API key? Set `LLM_MOCK=true` in `.env` and the chat returns canned responses.
 
 ## Environment Variables
 
@@ -49,12 +62,25 @@ docker run -v finally-data:/app/db -p 8000:8000 --env-file .env finally
 
 ```
 finally/
-├── frontend/    # Next.js static export
-├── backend/     # FastAPI uv project
-├── planning/    # Project documentation and agent contracts
-├── test/        # Playwright E2E tests
-├── db/          # SQLite volume mount (runtime)
-└── scripts/     # Start/stop helpers
+├── frontend/           # Next.js static export (built into the image)
+├── backend/            # FastAPI uv project (app/, tests/)
+├── planning/           # Project documentation and agent contracts
+├── scripts/            # Start/stop helpers (macOS/Linux + Windows)
+├── test/               # Playwright E2E tests
+├── db/                 # Default SQLite location for local (non-Docker) runs
+├── Dockerfile          # Multi-stage build: Node 20 → Python 3.12
+└── docker-compose.yml  # Optional wrapper around the same container
+```
+
+In the container the backend lives at `/app`, the frontend export at `/app/static`, and SQLite at
+`/app/db/finally.db` on the `finally-data` volume.
+
+## Development
+
+```bash
+cd backend && uv sync --extra dev && uv run pytest               # backend tests
+cd backend && uv run uvicorn app.main:app --reload --port 8000   # API on :8000
+cd frontend && npm install && npm run build                      # static export → frontend/out
 ```
 
 ## License
