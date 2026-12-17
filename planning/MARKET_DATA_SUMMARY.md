@@ -44,22 +44,23 @@ MarketDataSource (ABC)
 
 ## Test Suite
 
-**73 tests, all passing.** 6 test modules in `backend/tests/market/`.
+**92 tests, all passing.** 7 test modules in `backend/tests/market/`.
 
 | Module | Tests | Coverage |
 |--------|-------|----------|
 | test_models.py | 11 | models.py: 100% |
-| test_cache.py | 13 | cache.py: 100% |
-| test_simulator.py | 17 | simulator.py: 98% |
+| test_cache.py | 16 | cache.py: 100% (includes multi-threaded read/write tests) |
+| test_simulator.py | 22 | simulator.py: 98% (includes full 10-ticker Cholesky tests) |
 | test_simulator_source.py | 10 | (integration tests) |
 | test_factory.py | 7 | factory.py: 100% |
-| test_massive.py | 13 | massive_client.py: 56% (expected — API methods mocked) |
+| test_massive.py | 13 | massive_client.py: 94% |
+| test_stream.py | 13 | stream.py: 100% |
 
-Overall coverage: 84%.
+Overall coverage: 98%.
 
 ## Code Review & Fixes Applied
 
-A comprehensive code review identified 7 issues. All were resolved:
+A comprehensive code review (`planning/archive/MARKET_DATA_REVIEW.md`) identified the issues below. All were resolved:
 
 1. **pyproject.toml build config** — added `[tool.hatch.build.targets.wheel] packages = ["app"]`
 2. **Lazy imports removed** — `massive` is a core dependency; imports moved to top level
@@ -68,6 +69,9 @@ A comprehensive code review identified 7 issues. All were resolved:
 5. **Correlation constants cleaned up** — removed unused `DEFAULT_CORR`, consolidated into `CROSS_GROUP_CORR`
 6. **Unused test imports removed** — `pytest`, `math`, `asyncio` cleaned from 4 test files
 7. **Massive test mocks fixed** — `source._client` set in tests, patches target correct names
+8. **`PriceCache.version` read under the lock** — consistent with the rest of the class and safe on free-threaded Python
+9. **SSE router built per call** — `create_stream_router()` creates a fresh `APIRouter` each time instead of registering on a module-level one, so repeated calls never duplicate the route
+10. **Missing tests added** — SSE generator and router (`test_stream.py`), concurrent `PriceCache` access, and the simulator with all 10 default tickers
 
 ## Demo
 
