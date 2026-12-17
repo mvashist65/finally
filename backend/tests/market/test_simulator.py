@@ -1,5 +1,8 @@
 """Tests for GBMSimulator."""
 
+import numpy as np
+import pytest
+
 from app.market.seed_prices import SEED_PRICES
 from app.market.simulator import GBMSimulator
 
@@ -129,3 +132,39 @@ class TestGBMSimulator:
         if '.' in price_str:
             decimal_part = price_str.split('.')[1]
             assert len(decimal_part) <= 2
+
+    def test_full_default_watchlist_cholesky(self):
+        """The correlation matrix for all 10 default tickers is positive definite."""
+        tickers = list(SEED_PRICES)
+        assert len(tickers) == 10
+        sim = GBMSimulator(tickers=tickers)
+
+        chol = sim._cholesky
+        assert chol is not None
+        assert chol.shape == (10, 10)
+        # L @ L.T reconstructs a valid correlation matrix: symmetric, unit diagonal
+        corr = chol @ chol.T
+        assert np.allclose(np.diag(corr), 1.0)
+        assert np.allclose(corr, corr.T)
+        for i, a in enumerate(tickers):
+            for j, b in enumerate(tickers):
+                if i != j:
+                    assert corr[i, j] == pytest.approx(GBMSimulator._pairwise_correlation(a, b))
+
+    def test_full_default_watchlist_steps(self):
+        """Stepping all 10 default tickers yields a positive price for each."""
+        tickers = list(SEED_PRICES)
+        sim = GBMSimulator(tickers=tickers)
+        assert sim.get_tickers() == tickers
+        for _ in range(500):
+            prices = sim.step()
+            assert set(prices) == set(tickers)
+            assert all(p > 0 for p in prices.values())
+
+    def test_full_watchlist_plus_dynamic_tickers(self):
+        """Adding unknown tickers to the full default set keeps the matrix valid."""
+        sim = GBMSimulator(tickers=list(SEED_PRICES))
+        for extra in ("PYPL", "DIS", "KO"):
+            sim.add_ticker(extra)
+        assert sim._cholesky.shape == (13, 13)
+        assert len(sim.step()) == 13

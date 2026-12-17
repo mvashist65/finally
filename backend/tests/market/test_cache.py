@@ -1,5 +1,7 @@
 """Tests for PriceCache."""
 
+import threading
+
 from app.market.cache import PriceCache
 
 
@@ -101,3 +103,84 @@ class TestPriceCache:
         cache = PriceCache()
         update = cache.update("AAPL", 190.12345)
         assert update.price == 190.12
+
+    def test_concurrent_writes_are_not_lost(self):
+        """Many threads writing at once: every update is counted, none corrupted."""
+        cache = PriceCache()
+        n_threads, n_updates = 8, 500
+        tickers = [f"T{i}" for i in range(n_threads)]
+        start = threading.Barrier(n_threads)
+
+        def writer(ticker: str) -> None:
+            start.wait()
+            for i in range(1, n_updates + 1):
+                cache.update(ticker, float(i))
+
+        threads = [threading.Thread(target=writer, args=(t,)) for t in tickers]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+
+        assert cache.version == n_threads * n_updates
+        assert len(cache) == n_threads
+        for ticker in tickers:
+            update = cache.get(ticker)
+            assert update.price == float(n_updates)
+            assert update.previous_price == float(n_updates - 1)
+
+    def test_concurrent_writes_to_same_ticker(self):
+        """Threads contending on one ticker never lose a version bump."""
+        cache = PriceCache()
+        n_threads, n_updates = 8, 500
+        start = threading.Barrier(n_threads)
+
+        def writer() -> None:
+            start.wait()
+            for i in range(1, n_updates + 1):
+                cache.update("AAPL", float(i))
+
+        threads = [threading.Thread(target=writer) for _ in range(n_threads)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+
+        assert cache.version == n_threads * n_updates
+        assert len(cache) == 1
+
+    def test_concurrent_readers_and_writers(self):
+        """Readers taking snapshots while writers update and remove never raise."""
+        cache = PriceCache()
+        errors: list[Exception] = []
+        stop = threading.Event()
+
+        def writer() -> None:
+            for i in range(1, 2001):
+                cache.update(f"T{i % 20}", float(i))
+                if i % 7 == 0:
+                    cache.remove(f"T{(i + 3) % 20}")
+            stop.set()
+
+        def reader() -> None:
+            try:
+                last = 0
+                while not stop.is_set():
+                    for update in cache.get_all().values():
+                        assert update.price > 0
+                    version = cache.version
+                    assert version >= last
+                    last = version
+            except Exception as exc:  # noqa: BLE001 - surfaced via the errors list
+                errors.append(exc)
+
+        readers = [threading.Thread(target=reader) for _ in range(4)]
+        for t in readers:
+            t.start()
+        w = threading.Thread(target=writer)
+        w.start()
+        w.join()
+        for t in readers:
+            t.join()
+
+        assert errors == []
